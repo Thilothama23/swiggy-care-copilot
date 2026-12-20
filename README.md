@@ -1,5 +1,38 @@
 # Swiggy Care Copilot
+# Swiggy Care Copilot
 
+## Overview
+AI-powered customer support copilot for Swiggy: ticket classification, policy RAG, segmentation, and agent workflow.
+
+## Setup
+pip install -r requirements.txt
+python src/generate_data.py
+python src/data.py
+python src/features.py
+python src/segments.py
+python src/train.py
+
+## How to reproduce
+pip install -r requirements.txt
+python src/generate_data.py
+python src/data.py
+python src/features.py
+python src/segments.py
+python src/train.py
+
+## Repository layout
+src/data.py - read_orders, read_tickets, audit_orders, clean_orders
+src/features.py - build_features
+src/segments.py - segmentation
+src/train.py - model training
+data/raw/ - orders.csv, tickets.csv
+docs/ - data_audit.md, eda_findings.md
+
+## Versions used
+pandas==2.2.2
+numpy==1.26.4
+scikit-learn==1.5.1
+xgboost==2.1.1
 AI-powered customer support copilot for Swiggy: ticket classification, policy RAG, segmentation, and agent workflow.
 
 ## Setup
