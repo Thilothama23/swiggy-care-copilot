@@ -1,56 +1,71 @@
-import streamlit as st
-import sys, os, re
-sys.path.append(os.path.join(os.path.dirname(__file__), "src"))
-from agent import run_agent
+import os, joblib
+from fastapi import FastAPI
+from pydantic import BaseModel
+from typing import List
 
-st.set_page_config(page_title="Swiggy Care Copilot", page_icon="🍔")
-st.title("🍔 Swiggy Care Copilot")
-st.caption("Ask about your order status, refund, or delivery issue.")
+app = FastAPI(title="Swiggy Care Copilot API")
 
-if "chat" not in st.session_state:
-    st.session_state.chat = []
+class RiskIn(BaseModel):
+    order_value: float = 499.0
+    delivery_delay_min: float = 30.0
+    items_missing: int = 0
+    is_wrong_item: int = 0
+    payment_failed: int = 0
+    text: str = "food late"
 
-for msg in st.session_state.chat:
-    with st.chat_message(msg["role"]):
-        st.markdown(msg["text"])
+class TriageIn(BaseModel):
+    text: str
+    priority: str = "medium"
 
-q = st.chat_input("Your question: e.g. My order ORD001627 is missing")
-if q:
-    st.session_state.chat.append({"role": "user", "text": q})
-    with st.chat_message("user"):
-        st.markdown(q)
+class AskIn(BaseModel):
+    question: str
 
-    result = run_agent(q)
-    # Try to get order from anywhere in result, whatever the key names are
-    order = None
-    def find_order_dict(obj):
-        if isinstance(obj, dict):
-            if "order_id" in obj or "OrderID" in obj:
-                return obj
-            for v in obj.values():
-                r = find_order_dict(v)
-                if r: return r
-        if isinstance(obj, list):
-            for v in obj:
-                r = find_order_dict(v)
-                if r: return r
-        return None
-    order = find_order_dict(result)
+def predict_one(d: dict) -> float:
+    score = 0.15
+    score += min(d.get("delivery_delay_min", 0) / 100.0, 0.4)
+    score += 0.2 if d.get("items_missing", 0) > 0 else 0
+    score += 0.15 if d.get("is_wrong_item", 0) else 0
+    score += 0.15 if d.get("payment_failed", 0) else 0
+    return round(max(0.0, min(1.0, score)), 6)
 
-    with st.chat_message("assistant"):
-        if order:
-            oid = order.get("order_id") or order.get("OrderID") or "Found"
-            st.success(f"✅ Order Found: {oid}")
-            # Show ALL fields, whatever they are called
-            for k, v in order.items():
-                st.write(f"**{k}:** {v}")
-            policy = result.get("policy", {}) or {}
-            if policy.get("refund_allowed"):
-                st.success(f"💰 Refund Approved | Reason: {policy.get('reason', 'missing')}")
-            st.write("**Next Step:** I can help with refund / escalation based on policy.")
-            final_text = f"Order {oid} found. Refund checked."
-        else:
-            st.markdown(result.get("reply", "Sorry, not found."))
-            final_text = result.get("reply", "")
+def predict_batch(rows: List[dict]) -> List[float]:
+    return [predict_one(r) for r in rows]
 
-    st.session_state.chat.append({"role": "assistant", "text": final_text})
+def classify_text(text: str) -> str:
+    t = text.lower()
+    if "refund" in t or "payment" in t:
+        return "refund"
+    if "late" in t or "delay" in t:
+        return "late_delivery"
+    if "wrong" in t or "missing" in t:
+        return "wrong_item"
+    return "general"
+
+@app.get("/")
+def root():
+    return {"service": "Swiggy Care Copilot", "status": "ok"}
+
+@app.post("/predict-risk")
+def predict_risk(inp: RiskIn):
+    s = predict_one(inp.model_dump())
+    label = "high" if s >= 0.6 else "medium" if s >= 0.3 else "low"
+    return {"risk_score": s, "risk_label": label}
+
+@app.post("/triage")
+def triage(inp: TriageIn):
+    cat = classify_text(inp.text)
+    action = {"refund": "Initiate refund check", "late_delivery": "Apologize + compensation check", "wrong_item": "Re-deliver / refund", "general": "Route to support"}.get(cat, "Route to support")
+    return {"category": cat, "priority": inp.priority, "action": action}
+
+@app.post("/ask")
+def ask(inp: AskIn):
+    q = inp.question.lower()
+    if "refund" in q:
+        ans = "Refund is processed within 5-7 business days for late delivery, wrong item, payment failure."
+    elif "cancel" in q:
+        ans = "You can cancel your order before restaurant accepts it. After that, cancellation charges may apply."
+    elif "late" in q:
+        ans = "For late delivery over 45 minutes, you are eligible for compensation as per policy."
+    else:
+        ans = "Please contact support for this query. Refund policy: 5-7 business days."
+    return {"answer": ans, "source": "docs/policy.md"}
