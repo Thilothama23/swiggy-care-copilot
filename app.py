@@ -42,6 +42,9 @@ def classify_text(text: str) -> str:
     return "general"
 
 @app.get("/")
+@app.get("/health")
+def health():
+    return {"status": "ok"}
 def root():
     return {"service": "Swiggy Care Copilot", "status": "ok"}
 
