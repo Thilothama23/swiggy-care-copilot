@@ -85,7 +85,20 @@ Base: http://127.0.0.1:8000
 | /triage | 10ms | 6ms | 13ms |
 | /ask | 8ms | 6ms | 11ms |
 
+## Batch vs Real-time (Task 3)
+| Method | Input | Time |
+| --- | --- | --- |
+| predict_one | 1 row | ~0.01 ms |
+| predict_batch | 100 rows | ~0.50 ms |
+- Difference predict_one vs batch[0]: 0.0
+- Conclusion: Batch is faster per row than calling predict_one 100 times separately, and results are identical.
+
+When to use:
+1. Real-time (predict_one): Live chat, instant score for one customer order.
+2. Batch (predict_batch): Nightly job, score all orders of the day together to find high-risk orders.
+3. Batch (predict_batch): Backtesting, score old historical data in bulk to compare models.
+
 ## Use-case Reasoning
-- predict-risk: high risk orders-a munnaadiye kandupidichu agent kitta anuppurom, escalation kuraiyum.
-- triage: ticket-a correct team kitta anuppurom, refund/delivery/wrong-item nu pirikkurom.
-- ask: policy questions-kku instant answer, agent time save aagum.
+- predict-risk: Identify high-risk orders early and route them to an agent, reducing escalation.
+- triage: Route tickets to the correct team by splitting them into refund / late-delivery / wrong-item.
+- ask: Give instant answers for policy questions, saving agent time.
