@@ -97,3 +97,15 @@ Retraining: Collect new labelled data, compare champion vs challenger, and deplo
 - **Git:** Code, README, docs, and configs are versioned in Git. Commit history shows what changed.
 - **DVC / Artifacts:** Data and model files are large, so they are not stored in Git. They are tracked with DVC / artifact store, and the DVC file tracks the data + model version.
 - **Reproduce:** Same Git commit + same DVC data version + `requirements.txt` can reproduce the same model. Without the data version, reproduction is not possible.
+
+
+## Part C - Model Serving & Risk
+
+- **Prediction:** `src/predict.py` - `predict(data)` returns `refund_probability`, `decision` (FLAG/APPROVE) and `policy_action`
+- **Validation:** Checks amount, rating, delivery_time, payment_method, city_tier
+- **Threshold:** 0.5 FLAG, >=0.7 high-risk manual review
+- **Tests:** `python -m pytest tests/test_predict.py -v` - 5 passed
+- **Risk Doc:** `docs/model_risk.md` - leakage, drift, fairness, threshold risks
+- **Deployment Simulation:** `python src/simulate_deployment.py` -> generates `reports/deployment_report.md` with FLAG rate and policy
+
+## How to Run
