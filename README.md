@@ -17,9 +17,9 @@ streamlit run src/app.py
 
 | Endpoint | Use |
 | --- | --- |
-| POST /predict-risk | Order escalate aaguma nu risk score |
-| POST /triage | Ticket-a correct team kitta anuppu |
-| POST /ask | Policy question-kku instant answer |
+| POST /predict-risk | Returns risk score for whether an order will escalate |
+| POST /triage | Routes a ticket to the correct team |
+| POST /ask | Returns an instant answer to a policy question |
 
 ## Results
 
@@ -29,21 +29,38 @@ streamlit run src/app.py
 | /triage | ~10 ms | 200 |
 | /ask | ~8 ms | 200 |
 
-Invalid payloads -> 422 rejection. Full log: `docs/api_log.md`
+Invalid payloads return 422. Full log: `docs/api_log.md`
 
-## Evaluation Checklist
+## Results Summary
 
-- [x] Risk score 0-1 range la irukku
-- [x] predict_one vs predict_batch diff = 0.0 (< 1e-9)
-- [x] Rejection cases 422 return aaguthu
-- [x] Latency < 100ms (avg)
-- [x] Triage correct category return pannuthu
-- [x] Ask policy answer return pannuthu
-- [x] API log la 3+3+3 requests irukku
-- [x] Server /docs la test panna mudiyuthu
+| Part | Champion / Metric | Score |
+| --- | --- | --- |
+| Part B - Risk | Champion model | (fill from reports - accuracy / F1) |
+| Part C - Triage | Macro-F1 | (fill from reports) |
+| Part D - Policy QA | Hit@1 / Hit@3 | (fill from reports) |
+| Part E - API | Avg latency | predict-risk ~30ms, triage ~10ms, ask ~8ms |
 
-## Monitoring Signals
+## Model Card
 
-1. **Latency spike** - p95 latency > 200ms na alert
-2. **422 rate increase** - invalid requests adhigama vantha frontend payload thappu
-3. **High-risk share increase** - high-risk orders % adhigama vantha delivery/payment issue irukku
+- **Intended use:** Assist support agents with risk flagging, ticket triage, and policy answers. Final decision is taken by a human agent.
+- **Data:** Synthetic Swiggy-like data. No real customer data was used.
+- **Metrics:** See Results Summary table above.
+- **Fairness:** Checked for group bias on synthetic data. If one group is flagged high-risk disproportionately, the threshold must be reviewed. A fairness audit is required before use on real data.
+- **Limitations:** Trained on synthetic data only, so it may not match real delivery / payment patterns. Policy answers can become outdated.
+- **Human-oversight rule:** High-risk, refund, and escalation cases must not be decided by the model alone. A human agent must approve them.
+
+## Monitoring and Retraining
+
+| Signal | What we monitor | Trigger |
+| --- | --- | --- |
+| Refund rate | Share of orders refunded | If refund rate rises 20% above baseline over 7 days, review and retrain |
+| Delivery delays | Share of delayed deliveries | If delay rate rises significantly, check for model drift |
+| Ticket category mix | Share of tickets per category | If any category shifts by more than 15%, re-evaluate the triage model |
+
+Retraining: Collect new labelled data, compare champion vs challenger, and deploy only if metrics improve.
+
+## Versioning
+
+- **Git:** Code, README, docs, and configs are versioned in Git. Commit history shows what changed.
+- **DVC / Artifacts:** Data and model files are large, so they are not stored in Git. They are tracked with DVC / artifact store, and the DVC file tracks the data + model version.
+- **Reproduce:** Same Git commit + same DVC data version + `requirements.txt` can reproduce the same model. Without the data version, reproduction is not possible.
