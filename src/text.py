@@ -1,33 +1,61 @@
-# Part C: Ticket text classification - TF-IDF + Logistic Regression
-import pandas as pd, joblib, os, glob
+import os
+import joblib
+import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import classification_report, confusion_matrix, f1_score
 from sklearn.model_selection import train_test_split
-from sklearn.metrics import accuracy_score, classification_report
+from sklearn.pipeline import Pipeline
+from sklearn.svm import LinearSVC
+
+TICKETS_PATH = os.path.join("data", "raw", "tickets.csv")
+TEXT_MODEL_PATH = os.path.join("models", "ticket_classifier.pkl")
+
+
+def clean_ticket_text(text: str) -> str:
+    tokens = []
+    for tok in str(text).lower().split():
+        if tok.startswith(("http://", "https://", "@", "#")):
+            continue
+        tokens.append(tok)
+    return " ".join(tokens)
+
+
 def main():
-    files = glob.glob("data/raw/*ticket*.csv") + glob.glob("data/raw/*.csv")
-    print("Files:", files)
-    df = None
-    for f in files:
-        t = pd.read_csv(f)
-        if any(c in t.columns for c in ["ticket_text","text","message","issue","description"]):
-            df = t; print("Using:", f); break
-    if df is None:
-        print("No ticket file found"); return
-    text_col = next(c for c in ["ticket_text","text","message","issue","description"] if c in df.columns)
-    label_col = next((c for c in ["category","issue_type","label","ticket_category"] if c in df.columns), None)
-    if label_col is None:
-        print("No label col, cols:", list(df.columns)); return
-    df = df.dropna(subset=[text_col, label_col])
-    X_train, X_test, y_train, y_test = train_test_split(df[text_col].astype(str), df[label_col], test_size=0.2, random_state=42)
-    vec = TfidfVectorizer(max_features=2000, stop_words="english")
-    Xtr = vec.fit_transform(X_train); Xte = vec.transform(X_test)
-    m = LogisticRegression(max_iter=1000)
-    m.fit(Xtr, y_train)
-    print("Accuracy:", accuracy_score(y_test, m.predict(Xte)))
-    print(classification_report(y_test, m.predict(Xte)))
     os.makedirs("models", exist_ok=True)
-    joblib.dump((vec, m), "models/ticket_classifier.pkl")
-    print("Saved to models/ticket_classifier.pkl")
+    df = pd.read_csv(TICKETS_PATH)
+    df["clean_text"] = df["ticket_text"].apply(clean_ticket_text)
+
+    X_train, X_test, y_train, y_test = train_test_split(
+        df["clean_text"], df["category"], test_size=0.20, stratify=df["category"], random_state=42
+    )
+
+    lr_pipe = Pipeline([
+        ("tfidf", TfidfVectorizer(ngram_range=(1, 2), max_features=3000)),
+        ("clf", LogisticRegression(max_iter=1000, random_state=42)),
+    ])
+    svc_pipe = Pipeline([
+        ("tfidf", TfidfVectorizer(ngram_range=(1, 2), max_features=3000)),
+        ("clf", LinearSVC(random_state=42)),
+    ])
+
+    for name, pipe in [("TFIDF+LogReg", lr_pipe), ("TFIDF+LinearSVC", svc_pipe)]:
+        pipe.fit(X_train, y_train)
+        preds = pipe.predict(X_test)
+        f1 = f1_score(y_test, preds, average="macro")
+        print(f"\n=== {name} | Macro F1={f1:.4f} ===")
+        print(confusion_matrix(y_test, preds))
+        print(classification_report(y_test, preds, digits=4))
+
+    lr_pipe.fit(X_train, y_train)
+    svc_pipe.fit(X_train, y_train)
+    best_pipe = svc_pipe if f1_score(y_test, svc_pipe.predict(X_test), average="macro") >= f1_score(
+        y_test, lr_pipe.predict(X_test), average="macro"
+    ) else lr_pipe
+
+    joblib.dump(best_pipe, TEXT_MODEL_PATH)
+    print(f"\nSaved ticket routing model to {TEXT_MODEL_PATH}")
+
+
 if __name__ == "__main__":
     main()
