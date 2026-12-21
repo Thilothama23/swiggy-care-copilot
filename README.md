@@ -12,3 +12,13 @@ End-to-end customer care copilot covering data cleaning, refund-risk modelling, 
 ## Setup
 ```powershell
 pip install -r requirements.txt
+## Start-Up Command
+```powershell
+python app.py
+Results Summary Table
+Component             Artifact / Module
+Segmentation         models/segmenter.pkl
+Refund Risk          models/refund_model.pkl
+Ticket Classifier    models/ticket_classifier.pkl
+Policy RAG           models/policy_rag_index.pkl
+API & Logs           app.py, docs/api_log.md
