@@ -1,55 +1,74 @@
-# Part B: Customer segmentation - KMeans
-import pandas as pd
+import os
 import joblib
+import pandas as pd
 from sklearn.cluster import KMeans
-from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import silhouette_score
+from sklearn.preprocessing import StandardScaler
 
-INP = "data/processed/orders_features.csv"
-MODEL_OUT = "data/processed/orders_model.csv"
-MAP_OUT = "data/processed/customer_segments.csv"
-SEGMENTER_OUT = "models/segmenter.pkl"
+FEATURES_PATH = os.path.join("data", "processed", "orders_features.csv")
+MODEL_DATA_PATH = os.path.join("data", "processed", "orders_model.csv")
+SEGMENTS_MAP_PATH = os.path.join("data", "processed", "customer_segments.csv")
+SEGMENTER_MODEL_PATH = os.path.join("models", "segmenter.pkl")
 
-SEGMENT_NAMES = {
-    0: "Frequent Low Spenders",
-    1: "High Value Regulars",
-    2: "New Low Activity",
-    3: "Loyal Mid Spenders",
-}
+SEG_COLS = ["orders_last_90d", "avg_order_value_inr", "customer_tenure_days"]
 
-def main():
-    df = pd.read_csv(INP)
 
-    cust = df.groupby("customer_id").agg(
-        orders_last_90d=("orders_last_90d", "max"),
-        avg_order_value_inr=("avg_order_value_inr", "mean"),
-        customer_tenure_days=("customer_tenure_days", "max")
-    ).reset_index()
+def build_customer_table(orders_df: pd.DataFrame) -> pd.DataFrame:
+    return (
+        orders_df.groupby("customer_id", as_index=False)[SEG_COLS]
+        .first()
+        .reset_index(drop=True)
+    )
 
-    cols = ["orders_last_90d", "avg_order_value_inr", "customer_tenure_days"]
+
+def evaluate_kmeans(X_scaled, k_range=range(2, 7), random_state: int = 42) -> list[dict]:
+    results = []
+    for k in k_range:
+        km = KMeans(n_clusters=k, n_init=10, random_state=random_state)
+        labels = km.fit_predict(X_scaled)
+        sil = silhouette_score(X_scaled, labels)
+        results.append({"k": k, "inertia": float(km.inertia_), "silhouette": float(sil)})
+    return results
+
+
+def main(chosen_k: int = 3):
+    os.makedirs("models", exist_ok=True)
+    os.makedirs(os.path.join("data", "processed"), exist_ok=True)
+
+    orders = pd.read_csv(FEATURES_PATH)
+    customers = build_customer_table(orders)
+
     scaler = StandardScaler()
-    Xs = scaler.fit_transform(cust[cols])
+    X_scaled = scaler.fit_transform(customers[SEG_COLS])
 
-    for k in range(2, 7):
-        km = KMeans(n_clusters=k, random_state=42, n_init=10)
-        labels = km.fit_predict(Xs)
-        print(f"K={k}, inertia={km.inertia_:.1f}, silhouette={silhouette_score(Xs, labels):.4f}")
+    scores = evaluate_kmeans(X_scaled)
+    print("=== K-MEANS EVALUATION ===")
+    for row in scores:
+        print(f"K={row['k']} | Inertia={row['inertia']:.2f} | Silhouette={row['silhouette']:.4f}")
 
-    final_km = KMeans(n_clusters=4, random_state=42, n_init=10)
-    cust["segment"] = final_km.fit_predict(Xs)
-    cust["segment_name"] = cust["segment"].map(SEGMENT_NAMES)
+    km_final = KMeans(n_clusters=chosen_k, n_init=10, random_state=42)
+    customers["segment"] = km_final.fit_predict(X_scaled)
 
-    refund = df.groupby("customer_id")["refund_requested"].mean().rename("refund_rate")
-    profile = cust.join(refund, on="customer_id")
-    print(profile.groupby(["segment", "segment_name"])[cols + ["refund_rate"]].mean())
-    print(profile.groupby("segment").size())
+    orders_model = orders.merge(customers[["customer_id", "segment"]], on="customer_id", how="left")
+    orders_model.to_csv(MODEL_DATA_PATH, index=False)
+    customers[["customer_id", "segment"]].to_csv(SEGMENTS_MAP_PATH, index=False)
 
-    cust[["customer_id", "segment", "segment_name"]].to_csv(MAP_OUT, index=False)
-    joblib.dump({"scaler": scaler, "kmeans": final_km, "names": SEGMENT_NAMES}, SEGMENTER_OUT)
+    joblib.dump({"scaler": scaler, "kmeans": km_final, "features": SEG_COLS}, SEGMENTER_MODEL_PATH)
 
-    merged = df.merge(cust[["customer_id", "segment", "segment_name"]], on="customer_id", how="left")
-    merged.to_csv(MODEL_OUT, index=False)
-    print("Saved to", MODEL_OUT, MAP_OUT, SEGMENTER_OUT)
+    profile = (
+        customers.groupby("segment")[SEG_COLS]
+        .mean()
+        .round(2)
+        .assign(
+            n_customers=customers.groupby("segment")["customer_id"].count(),
+            refund_rate_pct=(
+                orders_model.groupby("segment")["refund_requested"].mean() * 100
+            ).round(2),
+        )
+    )
+    print("\n=== SEGMENT PROFILE ===")
+    print(profile)
+
 
 if __name__ == "__main__":
-    main()
+    main(chosen_k=3)
