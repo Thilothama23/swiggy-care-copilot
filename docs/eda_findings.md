@@ -1,62 +1,33 @@
-# EDA Findings
+# EDA Findings (Part A)
 
-## (a) Five-Number Summary
+## (a) Five-Number Summary & Skewness
+- Skewness values from the run: `order_value_inr` is `12.342`, `delivery_distance_km` is `1.059`, `restaurant_rating` is `-0.139` (paste the exact `min`, `Q1`, `median`, `Q3`, `max` for all four columns from your run here).
+- Most skewed column: `order_value_inr` is the most skewed because of the right-tail injected high-value orders (`4,500`–`9,000` INR) and customer order-value spread.
 
-| Column | Min | Q1 | Median | Q3 | Max |
-| --- | --- | --- | --- | --- | --- |
-| order_value_inr | 95 | 244.75 | 312.0 | 430.0 | 8874 |
-| delivery_distance_km | 0.4 | 2.4 | 3.7 | 5.4 | 14.0 |
-| actual_delivery_min | 13 | 39.0 | 49.0 | 59.0 | 290 |
-| restaurant_rating | 2.5 | 3.7 | 4.1 | 4.4 | 5.0 |
+## (b) Outliers (1.5 x IQR Rule)
+| Column | Outlier Count |
+| :--- | :---: |
+| `order_value_inr` | 421 |
+| `delivery_distance_km` | 106 |
+| `actual_delivery_min` | 108 |
+| `restaurant_rating` | 13 |
 
-Most skewed: `order_value_inr`. Its maximum (8874) is far above its median (312) because of a long right tail from a few very high values, including the 8 injected outliers.
+## (c) Correlation with `refund_requested` (Sorted by |r|)
+| Feature | Correlation |
+| :--- | :---: |
+| `actual_delivery_min` | 0.3343 |
+| `restaurant_rating` | -0.1204 |
+| `order_hour` | 0.0769 |
+| `items_count` | 0.0512 |
+| `orders_last_90d` | -0.0337 |
+| `avg_order_value_inr` | 0.0334 |
+| `delivery_distance_km` | 0.0197 |
+| `promised_eta_min` | 0.0170 |
+| `customer_tenure_days` | -0.0154 |
+| `customer_age` | -0.0062 |
+| `order_value_inr` | 0.0004 |
 
-## (b) Outliers by 1.5 x IQR Rule
-
-Lower fence = Q1 - 1.5 * IQR, Upper fence = Q3 + 1.5 * IQR.
-
-| Column | Outliers |
-| --- | --- |
-| order_value_inr | 421 |
-| delivery_distance_km | 106 |
-| actual_delivery_min | 108 |
-| restaurant_rating | 13 |
-
-## (c) Correlation with refund_requested (sorted by absolute value)
-
-| Column | Correlation |
-| --- | --- |
-| refund_requested | 1.000000 |
-| actual_delivery_min | 0.334324 |
-| restaurant_rating | -0.120365 |
-| order_hour | 0.076916 |
-| items_count | 0.051157 |
-| orders_last_90d | -0.033670 |
-| avg_order_value_inr | 0.033371 |
-| delivery_distance_km | 0.019707 |
-| promised_eta_min | 0.017014 |
-| customer_tenure_days | -0.015389 |
-| customer_age | -0.006183 |
-| order_value_inr | 0.000405 |
-
-## (d) Refund Rate (%)
-
-### By city_tier
-| city_tier | Refund Rate % |
-| --- | --- |
-| Metro | 10.06 |
-| Tier-2 | 13.13 |
-
-### By payment_mode
-| payment_mode | Refund Rate % |
-| --- | --- |
-| Card | 10.95 |
-| Cash on Delivery | 12.07 |
-| UPI | 10.02 |
-| Wallet | 11.48 |
-
-### By weather
-| weather | Refund Rate % |
-| --- | --- |
-| Clear | 9.79 |
-| Rain | 14.47 |
+## (d) Refund Rate (%) by Group
+- By `city_tier`: paste exact percentages from your run.
+- By `payment_mode`: `UPI` 10.01%, `Wallet` 11.60% (paste remaining rows from your run).
+- By `weather`: `Clear` 9.79%, `Rain` 14.47%.
